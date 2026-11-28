@@ -25,8 +25,6 @@ export interface HistoryResult {
   sales: Sale[];
   /** true si la consulta llegó al máximo y puede haber más ventas. */
   truncated: boolean;
-  /** La búsqueda por placa/cédula ignora el rango de fechas (historial completo del cliente). */
-  ignoredDates: boolean;
 }
 
 interface Term {
@@ -60,9 +58,10 @@ function matchesTerm(sale: Sale, term: Term | null): boolean {
 }
 
 /**
- * Busca ventas según el rol:
- * - Admin/manager: con placa o cédula consultan todo el historial de ese cliente; sin búsqueda, por fechas.
- * - Basic (`restrictTo` = su correo): solo sus propias ventas en el rango de fechas, y ahí se filtra por placa/cédula.
+ * Busca ventas en el rango de fechas elegido, siempre (también al buscar por placa o cédula/NIT), y
+ * aplica los demás filtros. Según el rol:
+ * - Admin, manager y vendedor: con placa o cédula consultan esas ventas directamente; sin búsqueda, todas.
+ * - Basic (`restrictTo` = su correo): solo sus propias ventas, y ahí se filtra por placa/cédula.
  */
 export async function searchHistory(filters: HistoryFilters, restrictTo: string | null): Promise<HistoryResult> {
   const term = parseTerm(filters.term);
@@ -71,8 +70,8 @@ export async function searchHistory(filters: HistoryFilters, restrictTo: string 
 
   const queries: HistoryQuery[] = useTermQuery
     ? [
-        ...(term.plate ? [{ kind: 'plate', plate: term.plate } as const] : []),
-        ...(term.documentNumber ? [{ kind: 'document', documentNumber: term.documentNumber } as const] : []),
+        ...(term.plate ? [{ kind: 'plate', plate: term.plate, range: filters.range } as const] : []),
+        ...(term.documentNumber ? [{ kind: 'document', documentNumber: term.documentNumber, range: filters.range } as const] : []),
       ]
     : [{ kind: 'range', range: filters.range, sellerEmail }];
   const results = await Promise.all(queries.map(fetchHistory));
@@ -82,8 +81,11 @@ export async function searchHistory(filters: HistoryFilters, restrictTo: string 
   results.flat().forEach((sale) => byId.set(sale.id, sale));
   const merged = [...byId.values()].sort((a, b) => b.date.getTime() - a.date.getTime());
 
+  const { start, end } = filters.range;
   const sales = merged.filter(
     (sale) =>
+      sale.date >= start &&
+      sale.date < end &&
       matchesTerm(sale, term) &&
       (!filters.status || sale.status === filters.status) &&
       (!filters.paymentMethod || sale.paymentMethod === filters.paymentMethod) &&
@@ -93,6 +95,5 @@ export async function searchHistory(filters: HistoryFilters, restrictTo: string 
   return {
     sales,
     truncated: results.some((result) => result.length >= HISTORY_LIMIT),
-    ignoredDates: useTermQuery,
   };
 }
