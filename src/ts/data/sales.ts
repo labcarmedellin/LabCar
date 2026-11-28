@@ -211,8 +211,8 @@ export async function fetchSalesBySeller(email: string, range: DateRange): Promi
 
 export type HistoryQuery =
   | { kind: 'range'; range: DateRange; sellerEmail: string | null }
-  | { kind: 'plate'; plate: string }
-  | { kind: 'document'; documentNumber: string };
+  | { kind: 'plate'; plate: string; range: DateRange }
+  | { kind: 'document'; documentNumber: string; range: DateRange };
 
 /** Consultas del historial. Cada una tiene su índice compuesto en firestore.indexes.json. */
 export async function fetchHistory(search: HistoryQuery): Promise<Sale[]> {
@@ -222,11 +222,12 @@ export async function fetchHistory(search: HistoryQuery): Promise<Sale[]> {
       if (search.sellerEmail) constraints.push(where('sellerEmails', 'array-contains', search.sellerEmail));
       constraints.push(...dateConstraints(search.range));
       break;
+    // Placa y documento también respetan el rango de fechas (usan el mismo índice: campo + fecha).
     case 'plate':
-      constraints.push(where('plate', '==', search.plate), orderBy('date', 'desc'));
+      constraints.push(where('plate', '==', search.plate), ...dateConstraints(search.range));
       break;
     case 'document':
-      constraints.push(where('customer.documentNumber', '==', search.documentNumber), orderBy('date', 'desc'));
+      constraints.push(where('customer.documentNumber', '==', search.documentNumber), ...dateConstraints(search.range));
       break;
   }
   const snapshot = await getDocs(query(salesCollection(), ...constraints, limit(HISTORY_LIMIT)));

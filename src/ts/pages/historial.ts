@@ -214,11 +214,11 @@ async function main(session: SessionUser): Promise<void> {
       if (requestId !== latestRequest) return;
       renderRows(result.sales, openDetail);
       renderSummary(result.sales, restrictTo ?? filters.sellerEmail);
-      byId('filter-note').textContent = result.ignoredDates
-        ? 'Búsqueda por placa/cédula: se muestran todas las fechas.'
-        : restrictTo && filters.term.trim()
+      byId('filter-note').textContent = filters.term.trim()
+        ? restrictTo
           ? 'Se busca dentro de tus ventas en el rango de fechas elegido.'
-          : '';
+          : 'Se busca en el rango de fechas elegido. Para ver todo el historial del cliente, amplía las fechas.'
+        : '';
       const limit = byId('history-limit');
       limit.hidden = !result.truncated;
       limit.textContent = 'Se muestran las ventas más recientes del límite. Acorta el rango de fechas para ver las demás.';
