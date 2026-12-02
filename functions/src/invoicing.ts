@@ -13,7 +13,7 @@ import {
 import { AlegraError } from '../../src/ts/integrations/alegra/client';
 import { belongsToSale, invoicePayload, voidCreditNotePayload } from '../../src/ts/integrations/alegra/mapping';
 import type { SaleInvoice } from '../../src/ts/models/sale';
-import { overdueDays, saveInvoice, type ServerSale } from './sales';
+import { saveInvoice, type ServerSale } from './sales';
 
 /**
  * Factura electrónica de una venta (DIAN vía Alegra), del lado del servidor.
@@ -29,12 +29,11 @@ export function invoiceErrorMessage(error: unknown): string {
 }
 
 async function buildPayload(sale: ServerSale) {
-  const [clientId, itemIds, days] = await Promise.all([
+  const [clientId, itemIds] = await Promise.all([
     ensureClient(sale.invoice.recipient === 'customer' ? sale.customer : null),
     ensureItems(sale.items.map((item) => item.name)),
-    overdueDays(),
   ]);
-  return { clientId, itemIds, payload: invoicePayload(sale, clientId, itemIds, days) };
+  return { clientId, itemIds, payload: invoicePayload(sale, clientId, itemIds) };
 }
 
 async function save(sale: ServerSale, patch: Partial<SaleInvoice>): Promise<SaleInvoice> {
