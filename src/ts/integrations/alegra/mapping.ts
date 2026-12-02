@@ -10,10 +10,15 @@ export type InvoiceSale = Pick<Sale, 'id' | 'date' | 'items' | 'total' | 'paymen
  * Valores de Alegra para Colombia: https://developer.alegra.com/reference/colombia
  */
 
-/** Medio de pago DIAN según cómo pagó el cliente. El crédito no lleva medio (forma de pago CREDIT). */
-const PAYMENT_METHODS: Record<Exclude<PaymentMethod, 'credit'>, string> = {
+/**
+ * Medio de pago DIAN según cómo pagó (o pagará) el cliente. Todas las facturas salen "de contado"
+ * (pedido del cliente), y la DIAN exige un medio de pago: las ventas a crédito van como
+ * transferencia, que es como se cobran desde Cartera.
+ */
+const PAYMENT_METHODS: Record<PaymentMethod, string> = {
   cash: 'CASH',
   transfer: 'DEBIT_TRANSFER',
+  credit: 'DEBIT_TRANSFER',
 };
 
 const IDENTIFICATION_TYPES: Record<SaleCustomer['documentType'], string> = {
@@ -38,8 +43,8 @@ export interface AlegraInvoicePayload {
   dueDate: string;
   client: { id: string };
   items: AlegraLine[];
-  paymentForm: 'CASH' | 'CREDIT';
-  paymentMethod?: string;
+  paymentForm: 'CASH';
+  paymentMethod: string;
   status: 'draft';
   anotation: string;
 }
@@ -70,10 +75,6 @@ export interface AlegraCreditNotePayload {
 /** "AAAA-MM-DD" en hora de Colombia. */
 export function alegraDate(date: Date): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(date);
-}
-
-function addDays(date: Date, days: number): Date {
-  return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
 }
 
 /**
@@ -148,16 +149,17 @@ export function belongsToSale(anotation: string, saleId: string): boolean {
 /**
  * Factura en borrador: se crea así para comparar su total con el de la venta antes de enviarla a
  * la DIAN. La numeración es la preferida de la cuenta (la resolución vigente).
+ * Siempre "de contado" con vencimiento el mismo día, también en ventas a crédito: el crédito se
+ * sigue manejando en LAB CAR (Cartera), no en la factura.
  */
-export function invoicePayload(sale: InvoiceSale, clientId: string, itemIds: ReadonlyMap<string, string>, creditDays: number): AlegraInvoicePayload {
-  const credit = sale.paymentMethod === 'credit';
+export function invoicePayload(sale: InvoiceSale, clientId: string, itemIds: ReadonlyMap<string, string>): AlegraInvoicePayload {
   return {
     date: alegraDate(sale.date),
-    dueDate: alegraDate(credit ? addDays(sale.date, creditDays) : sale.date),
+    dueDate: alegraDate(sale.date),
     client: { id: clientId },
     items: invoiceLines(sale, itemIds),
-    paymentForm: credit ? 'CREDIT' : 'CASH',
-    ...(sale.paymentMethod !== 'credit' && { paymentMethod: PAYMENT_METHODS[sale.paymentMethod] }),
+    paymentForm: 'CASH',
+    paymentMethod: PAYMENT_METHODS[sale.paymentMethod],
     status: 'draft',
     anotation: [saleTag(sale.id), sale.plate && `Placa ${sale.plate}`, sale.vehicleLine].filter(Boolean).join(' · '),
   };

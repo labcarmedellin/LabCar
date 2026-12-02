@@ -1,5 +1,4 @@
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
-import { DEFAULT_OVERDUE_DAYS, MAX_OVERDUE_DAYS, MIN_OVERDUE_DAYS } from '../../src/ts/config/business';
 import type { InvoiceSale } from '../../src/ts/integrations/alegra/mapping';
 import type {
   DocumentType,
@@ -96,11 +95,3 @@ export async function saveInvoice(id: string, invoice: SaleInvoice): Promise<voi
   });
 }
 
-/** Días de mora configurados (settings/receivables): son el plazo de las facturas a crédito. */
-export async function overdueDays(): Promise<number> {
-  const snapshot = await getFirestore().collection('settings').doc('receivables').get();
-  const days = snapshot.data()?.overdueDays;
-  return typeof days === 'number' && Number.isInteger(days) && days >= MIN_OVERDUE_DAYS && days <= MAX_OVERDUE_DAYS
-    ? days
-    : DEFAULT_OVERDUE_DAYS;
-}
